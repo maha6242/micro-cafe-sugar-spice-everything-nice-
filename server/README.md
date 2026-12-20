@@ -30,3 +30,18 @@ Backend server for the Micro Cafe – Sugar, Spice & Everything Nice application
 Next we'll document the actual environment variables from `.env.example`.
 4. Create a .env file using .env.example as a reference.
 5. Add the required environment variable values to .env.
+
+## Environment Variables
+
+The following variables are defined in .env.example:
+
+- `PORT`
+- `NODE_ENV`
+- `MONGODB_URI`
+- `JWT_SECRET`
+- `CLIENT_URL`
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
