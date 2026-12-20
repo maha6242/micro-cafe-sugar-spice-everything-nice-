@@ -70,3 +70,15 @@ The database connection is configured in `config/db.js`.
 The connection URI is read from the `MONGODB_URI` environment variable.
 
 If the database connection fails, the server logs an error and exits.
+
+## Authentication
+
+The backend includes an admin authentication middleware.
+
+The middleware:
+- Reads the authentication token from the request cookie.
+- Verifies the token using the JWT secret.
+- Attaches the decoded token information to the request.
+- Returns an unauthorized response if the token is missing, invalid, or expired.
+
+The middleware is located in `middleware/auth.js`.
