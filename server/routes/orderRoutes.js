@@ -46,14 +46,13 @@ router.post('/orders', async (req, res) => {
 
     const data = req.body ?? {};
     const customerName = typeof data.customerName === 'string' ? data.customerName.trim() : '';
-    const customerPhone = typeof data.customerPhone === 'string' ? data.customerPhone.trim() : '';
-    const roomNo = typeof data.roomNo === 'string' ? data.roomNo.trim() : '';
-    const paymentMethod = data.paymentMethod === 'bank' ? 'bank' : 'cash';
-    const preferredPickup = typeof data.preferredPickup === 'string' ? data.preferredPickup.trim() : '';
+    const phone = typeof data.phone === 'string' ? data.phone.trim() : '';
+    const paymentMethod = data.paymentMethod === 'bank_transfer' ? 'bank_transfer' : 'cash';
+    const preferredWindow = typeof data.preferredWindow === 'string' ? data.preferredWindow.trim() : '';
     const notes = typeof data.notes === 'string' ? data.notes.trim() : '';
     const receiptPublicId = typeof data.receiptPublicId === 'string' ? data.receiptPublicId.trim() : '';
 
-    if (!customerName || !customerPhone) {
+    if (!customerName || !phone) {
       return res.status(400).json({ message: 'Name and phone number are required' });
     }
 
@@ -115,19 +114,22 @@ router.post('/orders', async (req, res) => {
       exists = await Order.exists({ orderCode });
     }
 
+    const paymentStatus = paymentMethod === 'bank_transfer' && receiptPublicId
+      ? 'pending_verification'
+      : 'unpaid';
+
     const order = await Order.create({
       orderCode,
       customerName,
-      customerPhone,
-      roomNo,
+      phone,
       items: orderItems,
-      totalAmount: round2(totalAmount),
+      notes,
+      preferredWindow,
       paymentMethod,
-      paymentStatus: 'pending',
-      orderStatus: 'pending',
+      paymentStatus,
       receiptPublicId,
-      preferredPickup,
-      notes
+      orderStatus: 'pending',
+      totalAmount: round2(totalAmount)
     });
 
     const phoneDigits = (settings.whatsappNumber || '').replace(/\D/g, '');
@@ -143,7 +145,7 @@ router.post('/orders', async (req, res) => {
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
-        preferredPickup: order.preferredPickup,
+        preferredWindow: order.preferredWindow,
         items: order.items,
         createdAt: order.createdAt
       },
@@ -161,7 +163,7 @@ router.get('/orders/track/:orderCode', async (req, res) => {
   try {
     const orderCode = String(req.params.orderCode).toUpperCase().trim();
     const order = await Order.findOne({ orderCode })
-      .select('orderCode orderStatus paymentStatus paymentMethod totalAmount preferredPickup confirmedPickupAt items createdAt')
+      .select('orderCode orderStatus paymentStatus paymentMethod totalAmount preferredWindow pickupTime items createdAt')
       .lean();
 
     if (!order) {
@@ -199,8 +201,8 @@ router.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
     const data = req.body ?? {};
     const updates = {};
 
-    const validPayment = ['pending', 'paid', 'rejected'];
-    const validOrder = ['pending', 'confirmed', 'ready', 'completed', 'cancelled'];
+    const validPayment = ['unpaid', 'pending_verification', 'paid', 'rejected'];
+    const validOrder = ['pending', 'preparing', 'ready', 'completed', 'cancelled'];
 
     if (data.paymentStatus !== undefined) {
       if (!validPayment.includes(data.paymentStatus)) {
@@ -220,8 +222,8 @@ router.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
       updates.orderStatus = 'cancelled';
     }
 
-    if (typeof data.confirmedPickupAt === 'string') {
-      updates.confirmedPickupAt = data.confirmedPickupAt.trim();
+    if (typeof data.pickupTime === 'string') {
+      updates.pickupTime = data.pickupTime.trim();
     }
 
     if (typeof data.notes === 'string') {
