@@ -60,3 +60,13 @@ The backend registers the following route modules:
 | /api/admin | adminBatchRoutes.js |
 
 These route modules are registered in server.js.
+
+## Database Connection
+
+The backend uses Mongoose to connect to MongoDB.
+
+The database connection is configured in `config/db.js`.
+
+The connection URI is read from the `MONGODB_URI` environment variable.
+
+If the database connection fails, the server logs an error and exits.
