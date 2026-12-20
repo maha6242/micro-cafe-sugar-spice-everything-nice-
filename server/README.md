@@ -45,3 +45,18 @@ The following variables are defined in .env.example:
 - `CLOUDINARY_API_SECRET`
 - `ADMIN_EMAIL`
 - `ADMIN_PASSWORD`
+
+## API Route Organization
+
+The backend registers the following route modules:
+
+| Route Prefix | Route Module |
+|---|---|
+| /api/auth | authRoutes.js |
+| /api | publicRoutes.js |
+| /api | orderRoutes.js |
+| /api | receiptRoutes.js |
+| /api/admin | adminCatalogRoutes.js |
+| /api/admin | adminBatchRoutes.js |
+
+These route modules are registered in server.js.
