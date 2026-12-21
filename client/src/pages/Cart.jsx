@@ -96,7 +96,7 @@ export default function Cart({
 
       const data = await apiRequest('/api/orders', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           customerName: customerName.trim(),
           phone: phone.trim(),
           preferredWindow,
@@ -107,7 +107,7 @@ export default function Cart({
             product: item.product,
             qty: item.qty
           }))
-        })
+        }
       });
 
       setConfirmation(data);
@@ -230,7 +230,7 @@ export default function Cart({
                   <img
                     src={item.imageUrl}
                     alt={item.name}
-                    className="w-20 h-20 rounded-xl object-cover shrink-0"
+                    className="w-20 h-20 rounded-xl object-contain bg-cream border border-blush p-1 shrink-0"
                   />
                 ) : (
                   <div className="w-20 h-20 rounded-xl bg-blush/70 flex items-center justify-center shrink-0">
