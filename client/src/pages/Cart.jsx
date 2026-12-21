@@ -2,15 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api';
 
-const PICKUP_WINDOWS = [
-  'As soon as ready',
-  '8:00 PM to 8:30 PM',
-  '8:30 PM to 9:00 PM',
-  '9:00 PM to 9:30 PM',
-  '9:30 PM to 10:00 PM',
-  '10:00 PM to 10:30 PM'
-];
-
 const formatPaymentStatus = (status) => {
   if (status === 'pending_verification') return 'Pending verification';
   if (status === 'paid') return 'Paid';
@@ -27,11 +18,11 @@ export default function Cart({
   cart = [],
   onUpdateQty,
   onRemoveItem,
-  onClearCart
+  onClearCart,
+  onOrderPlaced
 }) {
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
-  const [preferredWindow, setPreferredWindow] = useState(PICKUP_WINDOWS[0]);
   const [notes, setNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [receiptFile, setReceiptFile] = useState(null);
@@ -41,6 +32,15 @@ export default function Cart({
 
   const total = cart.reduce((sum, item) => sum + item.sellingPrice * item.qty, 0);
   const isClosed = !settings?.isOpen;
+
+  const queueWaitMins = Number(settings?.queueWaitMins || 0);
+  const cooldownMins = Number(settings?.cooldownMins || 5);
+  const cartPrepMins = cart.reduce((sum, item) => {
+    const base = Number(item.prepTimeMins) > 0 ? Number(item.prepTimeMins) : 10;
+    const extra = item.qty > 1 ? (item.qty - 1) * 2 : 0;
+    return sum + base + extra;
+  }, 0);
+  const estPickupMins = cart.length > 0 ? queueWaitMins + cartPrepMins + cooldownMins : 0;
 
   const uploadReceipt = async (file) => {
     const sign = await apiRequest('/api/receipts/sign', { method: 'POST' });
@@ -99,7 +99,7 @@ export default function Cart({
         body: {
           customerName: customerName.trim(),
           phone: phone.trim(),
-          preferredWindow,
+          preferredWindow: `Est. ~${estPickupMins} mins`,
           notes: notes.trim(),
           paymentMethod,
           receiptPublicId,
@@ -112,6 +112,7 @@ export default function Cart({
 
       setConfirmation(data);
       if (onClearCart) onClearCart();
+      if (onOrderPlaced) onOrderPlaced();
     } catch (err) {
       setError(err.message || 'Could not place order right now');
     } finally {
@@ -125,20 +126,20 @@ export default function Cart({
       order.paymentMethod === 'bank_transfer' && order.paymentStatus === 'unpaid';
 
     return (
-      <section className="max-w-xl mx-auto bg-white rounded-2xl border border-blush p-6 sm:p-8 shadow-sm space-y-5">
+      <section className="max-w-xl mx-auto bg-white rounded-3xl border border-blush p-6 sm:p-8 shadow-sm space-y-5">
         <div>
-          <p className="text-sm font-semibold text-rose uppercase tracking-wide">
-            Order placed
+          <p className="text-xs font-semibold text-rose uppercase tracking-widest">
+            Order sent to kitchen
           </p>
-          <h1 className="text-2xl font-bold text-burgundy mt-1">
+          <h1 className="font-serif text-2xl font-bold text-burgundy mt-1">
             Thank you for ordering
           </h1>
           <p className="text-sm text-burgundy/80 mt-2">
-            Save your order code to check your status and confirmed pickup time.
+            Open Track Order to see your live countdown once we confirm your pickup minutes.
           </p>
         </div>
 
-        <div className="bg-blush/60 rounded-xl p-4 text-center">
+        <div className="bg-blush/60 rounded-2xl p-4 text-center">
           <p className="text-xs uppercase tracking-wide text-burgundy/70">Order Code</p>
           <p className="text-3xl font-bold text-burgundy tracking-wider mt-1">
             {order.orderCode}
@@ -158,33 +159,27 @@ export default function Cart({
             <span className="text-burgundy/70">Payment Status</span>
             <span className="font-medium">{formatPaymentStatus(order.paymentStatus)}</span>
           </div>
-          {order.preferredWindow && (
-            <div className="flex justify-between">
-              <span className="text-burgundy/70">Preferred Window</span>
-              <span className="font-medium">{order.preferredWindow}</span>
-            </div>
-          )}
         </div>
 
         {needsScreenshot && (
           <p className="text-sm bg-cream border border-blush rounded-xl p-3 text-burgundy">
-            No screenshot was attached. Please send your bank transfer screenshot on WhatsApp so your payment can be verified.
+            Please send your bank transfer screenshot on WhatsApp so your payment can be verified.
           </p>
         )}
 
         <div className="flex flex-col sm:flex-row gap-3">
           <Link
             to={`/track?code=${order.orderCode}`}
-            className="flex-1 text-center py-2.5 px-4 rounded-xl bg-rose-dark text-white text-sm font-medium"
+            className="flex-1 text-center py-2.5 px-4 rounded-xl bg-rose-dark text-white text-sm font-semibold"
           >
-            Track Order
+            Track Live Countdown
           </Link>
           {whatsappUrl && (
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex-1 text-center py-2.5 px-4 rounded-xl bg-burgundy text-cream text-sm font-medium"
+              className="flex-1 text-center py-2.5 px-4 rounded-xl bg-burgundy text-cream text-sm font-semibold"
             >
               Send on WhatsApp
             </a>
@@ -202,12 +197,12 @@ export default function Cart({
 
   if (cart.length === 0) {
     return (
-      <section className="max-w-lg mx-auto bg-white rounded-2xl border border-blush p-8 text-center shadow-sm space-y-4">
-        <h1 className="text-2xl font-bold text-burgundy">Your Cart</h1>
+      <section className="max-w-lg mx-auto bg-white rounded-3xl border border-blush p-8 text-center shadow-sm space-y-4">
+        <h1 className="font-serif text-2xl font-bold text-burgundy">Your Cart</h1>
         <p className="text-sm text-burgundy/80">Your cart is empty right now.</p>
         <Link
           to="/"
-          className="inline-block px-5 py-2.5 rounded-xl bg-rose-dark text-white text-sm font-medium"
+          className="inline-block px-5 py-2.5 rounded-xl bg-rose-dark text-white text-sm font-semibold"
         >
           Browse Menu
         </Link>
@@ -217,7 +212,7 @@ export default function Cart({
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-burgundy">Your Cart</h1>
+      <h1 className="font-serif text-2xl sm:text-3xl font-bold text-burgundy">Your Cart</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
         <section className="lg:col-span-3 bg-white rounded-2xl border border-blush p-5 shadow-sm space-y-4">
@@ -230,7 +225,7 @@ export default function Cart({
                   <img
                     src={item.imageUrl}
                     alt={item.name}
-                    className="w-20 h-20 rounded-xl object-contain bg-cream border border-blush p-1 shrink-0"
+                    className="w-20 h-20 rounded-xl object-cover bg-cream border border-blush shrink-0"
                   />
                 ) : (
                   <div className="w-20 h-20 rounded-xl bg-blush/70 flex items-center justify-center shrink-0">
@@ -246,7 +241,7 @@ export default function Cart({
                     </span>
                   </div>
                   <p className="text-xs text-burgundy/70 mt-0.5">
-                    Rs {item.sellingPrice} each
+                    Rs {item.sellingPrice} each · ~{item.prepTimeMins || 10} mins prep
                   </p>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 mt-3">
@@ -280,6 +275,11 @@ export default function Cart({
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="bg-warm border border-blush rounded-xl px-4 py-3 flex items-center justify-between text-xs sm:text-sm">
+            <span className="text-burgundy/80">Est. Pickup Time (incl. cooldown &amp; queue)</span>
+            <span className="font-bold text-rose-dark">~{estPickupMins} mins</span>
           </div>
 
           <div className="border-t border-blush pt-4 flex items-center justify-between">
@@ -334,24 +334,6 @@ export default function Cart({
               placeholder="03001234567"
               className="w-full rounded-xl border border-blush bg-cream px-3 py-2 text-sm text-burgundy focus:outline-none focus:border-rose"
             />
-          </div>
-
-          <div>
-            <label htmlFor="preferredWindow" className="block text-sm font-medium mb-1">
-              Preferred Pickup Window
-            </label>
-            <select
-              id="preferredWindow"
-              value={preferredWindow}
-              onChange={(e) => setPreferredWindow(e.target.value)}
-              className="w-full rounded-xl border border-blush bg-cream px-3 py-2 text-sm text-burgundy focus:outline-none focus:border-rose"
-            >
-              {PICKUP_WINDOWS.map((slot) => (
-                <option key={slot} value={slot}>
-                  {slot}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div>
@@ -417,13 +399,8 @@ export default function Cart({
                   className="w-full text-xs text-burgundy file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blush file:text-burgundy file:font-medium"
                 />
                 {receiptFile && (
-                  <p className="text-xs text-burgundy/70 mt-1">
-                    Selected: {receiptFile.name}
-                  </p>
+                  <p className="text-xs text-burgundy/70 mt-1">Selected: {receiptFile.name}</p>
                 )}
-                <p className="text-xs text-burgundy/70 mt-1">
-                  If receipt upload is not configured yet, leave this empty and send your screenshot on WhatsApp after ordering.
-                </p>
               </div>
             </div>
           )}
@@ -431,7 +408,7 @@ export default function Cart({
           <button
             type="submit"
             disabled={isClosed || submitting}
-            className="w-full py-2.5 rounded-xl bg-rose-dark text-white text-sm font-medium disabled:bg-blush disabled:text-burgundy/60 disabled:cursor-not-allowed"
+            className="w-full py-2.5 rounded-xl bg-rose-dark hover:bg-burgundy text-white text-sm font-semibold disabled:bg-blush disabled:text-burgundy/60 disabled:cursor-not-allowed"
           >
             {isClosed ? 'Cafe closed' : submitting ? 'Placing order...' : `Place Order Rs ${total}`}
           </button>

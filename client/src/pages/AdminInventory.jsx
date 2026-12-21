@@ -15,6 +15,7 @@ const emptyProd = {
   sellingPrice: '',
   defaultBatchYield: '',
   packagingPerPiece: '0',
+  prepTimeMins: '10',
   imageUrl: '',
   description: ''
 };
@@ -201,6 +202,7 @@ export default function AdminInventory() {
       sellingPrice: String(prod.sellingPrice ?? ''),
       defaultBatchYield: String(prod.defaultBatchYield ?? ''),
       packagingPerPiece: String(prod.packagingPerPiece ?? 0),
+      prepTimeMins: String(prod.prepTimeMins ?? 10),
       imageUrl: prod.imageUrl || '',
       description: prod.description || ''
     });
@@ -239,6 +241,7 @@ export default function AdminInventory() {
         sellingPrice: Number(prodForm.sellingPrice),
         defaultBatchYield: Number(prodForm.defaultBatchYield),
         packagingPerPiece: Number(prodForm.packagingPerPiece || 0),
+        prepTimeMins: Number(prodForm.prepTimeMins || 10),
         imageUrl: prodForm.imageUrl,
         description: prodForm.description,
         recipe: cleanRecipe
@@ -589,7 +592,7 @@ export default function AdminInventory() {
             <input
               type="text"
               required
-              placeholder="e.g. Lotus Ice Cream Cup"
+              placeholder="e.g. Choco Lava Cake"
               value={prodForm.name}
               onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))}
               className="w-full rounded-lg border border-blush px-3 py-2 text-sm text-burgundy"
@@ -600,7 +603,7 @@ export default function AdminInventory() {
             <label className="block text-xs font-medium text-burgundy/75 mb-1">Category</label>
             <input
               type="text"
-              placeholder="Dessert, Ice Cream, Drink"
+              placeholder="Dessert, Drinks, Cookies"
               value={prodForm.category}
               onChange={(e) => setProdForm((p) => ({ ...p, category: e.target.value }))}
               className="w-full rounded-lg border border-blush px-3 py-2 text-sm text-burgundy"
@@ -615,7 +618,7 @@ export default function AdminInventory() {
               type="number"
               min="0"
               required
-              placeholder="e.g. 250"
+              placeholder="e.g. 300"
               value={prodForm.sellingPrice}
               onChange={(e) => setProdForm((p) => ({ ...p, sellingPrice: e.target.value }))}
               className="w-full rounded-lg border border-blush px-3 py-2 text-sm text-burgundy"
@@ -654,6 +657,34 @@ export default function AdminInventory() {
 
           <div>
             <label className="block text-xs font-medium text-burgundy/75 mb-1">
+              Prep Time (mins)
+            </label>
+            <input
+              type="number"
+              min="1"
+              required
+              placeholder="e.g. 5 or 10"
+              value={prodForm.prepTimeMins}
+              onChange={(e) => setProdForm((p) => ({ ...p, prepTimeMins: e.target.value }))}
+              className="w-full rounded-lg border border-blush px-3 py-2 text-sm text-burgundy"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-burgundy/75 mb-1">
+              Short Description
+            </label>
+            <input
+              type="text"
+              placeholder="Shown to students on the menu"
+              value={prodForm.description}
+              onChange={(e) => setProdForm((p) => ({ ...p, description: e.target.value }))}
+              className="w-full rounded-lg border border-blush px-3 py-2 text-sm text-burgundy"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-burgundy/75 mb-1">
               Item Photo (from computer)
             </label>
             <input
@@ -680,19 +711,6 @@ export default function AdminInventory() {
               </button>
             </div>
           )}
-
-          <div className="sm:col-span-3">
-            <label className="block text-xs font-medium text-burgundy/75 mb-1">
-              Short Description
-            </label>
-            <input
-              type="text"
-              placeholder="Shown to students on the menu"
-              value={prodForm.description}
-              onChange={(e) => setProdForm((p) => ({ ...p, description: e.target.value }))}
-              className="w-full rounded-lg border border-blush px-3 py-2 text-sm text-burgundy"
-            />
-          </div>
         </div>
 
         <div className="space-y-2 pt-2 border-t border-blush/70">
@@ -769,7 +787,7 @@ export default function AdminInventory() {
                 )}
                 <p className="font-semibold text-burgundy text-sm">{prod.name}</p>
                 <p className="text-xs text-burgundy/75">
-                  Stock: <strong>{prod.availableStock}</strong> • Rs {prod.sellingPrice}
+                  Stock: <strong>{prod.availableStock}</strong> · Rs {prod.sellingPrice} · {prod.prepTimeMins || 10}m
                 </p>
                 <p className="text-xs text-burgundy/65">
                   {(prod.recipe || []).length} ingredients in recipe

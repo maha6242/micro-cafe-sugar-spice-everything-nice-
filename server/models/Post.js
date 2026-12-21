@@ -7,28 +7,27 @@ const postSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
-    slug: {
+    category: {
+      type: String,
+      enum: ["What's New", 'Hi!', 'About Me'],
+      default: "What's New"
+    },
+    content: {
       type: String,
       required: true,
-      unique: true,
-      lowercase: true,
       trim: true
     },
-    bodyMarkdown: {
-      type: String,
-      required: true
-    },
-    coverImageUrl: {
-      type: String,
-      default: ''
+    images: {
+      type: [String],
+      default: []
     },
     tags: {
       type: [String],
       default: []
     },
-    publishedAt: {
-      type: Date,
-      default: Date.now
+    isPublished: {
+      type: Boolean,
+      default: true
     }
   },
   { timestamps: true }

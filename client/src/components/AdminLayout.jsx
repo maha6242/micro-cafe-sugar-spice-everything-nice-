@@ -24,7 +24,7 @@ export default function AdminLayout() {
     try {
       await apiRequest('/api/auth/logout', { method: 'POST' });
     } catch {
-      // ignore error and redirect
+      // ignore
     } finally {
       navigate('/admin/login', { replace: true });
     }
@@ -66,6 +66,9 @@ export default function AdminLayout() {
             </NavLink>
             <NavLink to="/admin/inventory" className={navLinkClass}>
               Inventory &amp; Batches
+            </NavLink>
+            <NavLink to="/admin/blog" className={navLinkClass}>
+              Mail Club
             </NavLink>
           </nav>
         </div>

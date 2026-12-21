@@ -9,6 +9,7 @@ const orderRoutes = require('./routes/orderRoutes');
 const receiptRoutes = require('./routes/receiptRoutes');
 const adminCatalogRoutes = require('./routes/adminCatalogRoutes');
 const adminBatchRoutes = require('./routes/adminBatchRoutes');
+const adminPostRoutes = require('./routes/adminPostRoutes');
 
 const app = express();
 
@@ -31,7 +32,7 @@ app.use(
   })
 );
 
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 app.use(cookieParser());
 
 app.get('/healthz', (req, res) => {
@@ -44,6 +45,7 @@ app.use('/api', orderRoutes);
 app.use('/api', receiptRoutes);
 app.use('/api/admin', adminCatalogRoutes);
 app.use('/api/admin', adminBatchRoutes);
+app.use('/api/admin', adminPostRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: 'Route not found' });

@@ -2,140 +2,115 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api';
 
+const TABS = ['All', "What's New", 'Hi!', 'About Me'];
+
 export default function Blog() {
   const [posts, setPosts] = useState([]);
-  const [selectedTag, setSelectedTag] = useState('All');
+  const [activeTab, setActiveTab] = useState('All');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     apiRequest('/api/posts')
-      .then((data) => {
-        const list = Array.isArray(data) ? data : [];
-        const sorted = [...list].sort(
-          (a, b) =>
-            new Date(b.publishedAt || b.createdAt || 0) -
-            new Date(a.publishedAt || a.createdAt || 0)
-        );
-        setPosts(sorted);
-      })
-      .catch(() => setError('Could not load blog posts right now'))
+      .then((data) => setPosts(Array.isArray(data) ? data : []))
+      .catch((err) => setError(err.message || 'Could not load Mail Club'))
       .finally(() => setLoading(false));
   }, []);
 
-  const tags = [
-    'All',
-    ...new Set(posts.flatMap((post) => post.tags || []).filter(Boolean))
-  ];
-
   const visiblePosts =
-    selectedTag === 'All'
+    activeTab === 'All'
       ? posts
-      : posts.filter((post) => (post.tags || []).includes(selectedTag));
+      : posts.filter((p) => (p.category || "What's New") === activeTab);
+
+  if (loading) {
+    return <p className="text-center font-serif text-burgundy py-10">Opening Mail Club...</p>;
+  }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div>
-        <p className="text-sm font-semibold text-rose uppercase tracking-wide">
-          Kitchen Notes
+    <div className="max-w-4xl mx-auto space-y-6 pb-10">
+      <section className="text-center py-4">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-rose">
+          From the Hostel Kitchen
         </p>
-        <h1 className="text-2xl font-bold text-burgundy mt-1">
-          Baking Updates and Ingredients
+        <h1 className="font-serif text-3xl sm:text-4xl font-bold text-burgundy mt-1">
+          The Mail Club
         </h1>
-        <p className="text-sm text-burgundy/80 mt-1">
-          Read about fresh batches, ingredients we bake with, and allergen details.
+        <p className="font-script text-xl text-rose-dark mt-1">
+          click any envelope to open the full letter
         </p>
+        <hr className="bakery-divider max-w-xs mx-auto mt-4" />
+      </section>
+
+      <div className="flex flex-wrap justify-center gap-2">
+        {TABS.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setActiveTab(tab)}
+            className={
+              activeTab === tab
+                ? 'px-4 py-1.5 rounded-full bg-burgundy text-cream text-xs font-semibold tracking-wide'
+                : 'px-4 py-1.5 rounded-full bg-white border border-blush text-burgundy text-xs font-semibold hover:bg-blush/50'
+            }
+          >
+            {tab}
+          </button>
+        ))}
       </div>
 
-      {tags.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {tags.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => setSelectedTag(tag)}
-              className={
-                selectedTag === tag
-                  ? 'px-4 py-1.5 rounded-full bg-burgundy text-cream text-sm font-medium capitalize'
-                  : 'px-4 py-1.5 rounded-full bg-white text-burgundy border border-blush text-sm font-medium capitalize hover:bg-blush'
-              }
-            >
-              {tag}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {loading && <p className="text-burgundy/70">Loading posts...</p>}
-
       {error && (
-        <div className="bg-white border border-rose/40 text-burgundy rounded-xl p-4 text-sm">
+        <div className="bg-white border border-rose/40 rounded-2xl p-4 text-sm text-burgundy">
           {error}
         </div>
       )}
 
-      {!loading && !error && visiblePosts.length === 0 && (
-        <div className="bg-white border border-blush rounded-xl p-6 text-center text-burgundy/80">
-          No blog posts available yet.
+      {visiblePosts.length === 0 ? (
+        <div className="bg-white border border-blush rounded-3xl p-8 text-center space-y-2 shadow-sm">
+          <p className="font-serif text-xl text-burgundy">No letters here yet</p>
+          <p className="text-sm text-burgundy/70">
+            Check back soon for fresh notes from the kitchen.
+          </p>
         </div>
-      )}
-
-      {!loading && !error && visiblePosts.length > 0 && (
-        <div className="space-y-5">
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {visiblePosts.map((post) => {
-            const displayDate = post.publishedAt || post.createdAt;
+            const text = post.content || post.body || '';
+            const cat = post.category || "What's New";
+
             return (
-              <article
-                key={post._id || post.slug}
-                className="bg-white rounded-2xl border border-blush overflow-hidden shadow-sm"
+              <Link
+                key={post._id}
+                to={`/blog/${post._id}`}
+                className="group bg-white border-2 border-blush rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-1.5 hover:shadow-md hover:border-rose/50"
               >
-                {post.coverImageUrl && (
-                  <img
-                    src={post.coverImageUrl}
-                    alt={post.title}
-                    className="h-52 w-full object-cover"
-                  />
-                )}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-warm border border-blush text-[10px] font-bold uppercase tracking-widest text-rose-dark">
+                      {cat}
+                    </span>
+                    <span className="text-[11px] text-burgundy/60">
+                      {post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}
+                    </span>
+                  </div>
 
-                <div className="p-5 sm:p-6 space-y-3">
-                  {displayDate && (
-                    <p className="text-xs font-medium text-burgundy/60">
-                      {new Date(displayDate).toLocaleDateString()}
-                    </p>
-                  )}
-
-                  <h2 className="text-xl font-bold text-burgundy leading-snug">
+                  <h2 className="font-serif text-xl font-bold text-burgundy leading-snug group-hover:text-rose-dark transition-colors">
                     {post.title}
                   </h2>
 
-                  <p className="text-sm sm:text-base text-burgundy/85 leading-relaxed whitespace-pre-line">
-                    {post.bodyMarkdown}
+                  <p className="text-xs text-burgundy/75 line-clamp-2 leading-relaxed">
+                    {text}
                   </p>
-
-                  {Array.isArray(post.tags) && post.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {post.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="text-xs px-2.5 py-0.5 rounded-full bg-cream border border-blush text-burgundy/80 capitalize"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
-              </article>
+
+                <div className="pt-2 border-t border-dashed border-blush flex items-center justify-between text-xs font-semibold text-rose-dark">
+                  <span>Open letter</span>
+                  <span className="transition-transform group-hover:translate-x-1">&rarr;</span>
+                </div>
+              </Link>
             );
           })}
         </div>
       )}
-
-      <div>
-        <Link to="/" className="text-sm font-medium text-rose hover:underline">
-          Back to Menu
-        </Link>
-      </div>
     </div>
   );
 }

@@ -2,17 +2,27 @@
 
 @theme {
   --color-burgundy: #551A25;
+  --color-cocoa: #3B1018;
   --color-cream: #FDF8FA;
+  --color-warm: #F8EEF2;
   --color-blush: #ECD7DF;
   --color-rose: #B85D6F;
   --color-rose-dark: #9A4356;
+
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-script: "Caveat", cursive;
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     background-color: var(--color-cream);
     color: var(--color-burgundy);
-    font-family: system-ui, sans-serif;
+    font-family: var(--font-sans);
     margin: 0;
   }
 
@@ -20,4 +30,30 @@
   a {
     cursor: pointer;
   }
+}
+
+.scallop-bottom {
+  position: relative;
+}
+
+.scallop-bottom::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -8px;
+  height: 10px;
+  background-image: radial-gradient(circle at 10px 0, #ecd7df 8px, transparent 8.5px);
+  background-size: 20px 10px;
+  background-repeat: repeat-x;
+  pointer-events: none;
+}
+
+.bakery-divider {
+  border: 0;
+  height: 4px;
+  background-image: radial-gradient(circle, #b85d6f 1.5px, transparent 2px);
+  background-size: 12px 4px;
+  background-repeat: repeat-x;
+  opacity: 0.45;
 }

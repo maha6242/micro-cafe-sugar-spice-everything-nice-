@@ -9,10 +9,29 @@ const requireAdmin = require('../middleware/auth');
 
 const router = express.Router();
 
+const COOLDOWN_MINS = 5;
 const round2 = (num) => Number(Number(num || 0).toFixed(2));
 
 const makeOrderCode = () => {
   return `SS${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+};
+
+const calcOrderItemsPrepMins = (items = []) => {
+  let total = 0;
+  for (const item of items) {
+    const base = Number(item.prepTimeMins) > 0 ? Number(item.prepTimeMins) : 10;
+    const qty = Number(item.qty) > 1 ? Number(item.qty) : 1;
+    total += base + (qty - 1) * 2;
+  }
+  return total;
+};
+
+const formatClockTime = (dateObj) => {
+  return dateObj.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true
+  });
 };
 
 const calculateFallbackUnitCost = (product) => {
@@ -23,8 +42,8 @@ const calculateFallbackUnitCost = (product) => {
     rawBatchCost += (ing.packPrice / ing.packQty) * item.qtyPerBatch;
   }
   const batchYield = product.defaultBatchYield > 0 ? product.defaultBatchYield : 1;
-  const baseCost = (rawBatchCost / batchYield) + (product.packagingPerPiece || 0);
-  const wasteFactor = 1 - ((product.wastePct || 0) / 100);
+  const baseCost = rawBatchCost / batchYield + (product.packagingPerPiece || 0);
+  const wasteFactor = 1 - (product.wastePct || 0) / 100;
   return wasteFactor > 0 ? baseCost / wasteFactor : baseCost;
 };
 
@@ -100,6 +119,7 @@ router.post('/orders', async (req, res) => {
         product: product._id,
         name: product.name,
         qty,
+        prepTimeMins: Number(product.prepTimeMins) > 0 ? Number(product.prepTimeMins) : 10,
         unitPriceSnapshot: round2(product.sellingPrice),
         unitCostSnapshot: round2(unitCost)
       });
@@ -114,9 +134,10 @@ router.post('/orders', async (req, res) => {
       exists = await Order.exists({ orderCode });
     }
 
-    const paymentStatus = paymentMethod === 'bank_transfer' && receiptPublicId
-      ? 'pending_verification'
-      : 'unpaid';
+    const paymentStatus =
+      paymentMethod === 'bank_transfer' && receiptPublicId
+        ? 'pending_verification'
+        : 'unpaid';
 
     const order = await Order.create({
       orderCode,
@@ -163,14 +184,19 @@ router.get('/orders/track/:orderCode', async (req, res) => {
   try {
     const orderCode = String(req.params.orderCode).toUpperCase().trim();
     const order = await Order.findOne({ orderCode })
-      .select('orderCode orderStatus paymentStatus paymentMethod totalAmount preferredWindow pickupTime items createdAt')
+      .select(
+        'orderCode customerName orderStatus paymentStatus paymentMethod totalAmount preferredWindow pickupTime estimatedMinutes acceptedAt pickupDeadline delayReason rejectionReason items createdAt'
+      )
       .lean();
 
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    return res.json(order);
+    return res.json({
+      ...order,
+      serverNow: new Date()
+    });
   } catch (error) {
     return res.status(500).json({ message: 'Failed to track order' });
   }
@@ -185,8 +211,31 @@ router.get('/admin/orders', requireAdmin, async (req, res) => {
     if (typeof req.query.paymentStatus === 'string' && req.query.paymentStatus.trim()) {
       filter.paymentStatus = req.query.paymentStatus.trim();
     }
+
     const orders = await Order.find(filter).sort({ createdAt: -1 }).lean();
-    return res.json(orders);
+
+    const now = Date.now();
+    let maxPreparingRemaining = 0;
+    for (const ord of orders) {
+      if (ord.orderStatus === 'preparing' && ord.pickupDeadline) {
+        const rem = Math.ceil((new Date(ord.pickupDeadline).getTime() - now) / 60000);
+        if (rem > maxPreparingRemaining) maxPreparingRemaining = rem;
+      }
+    }
+
+    const withEstimates = orders.map((ord) => {
+      const ownPrep = calcOrderItemsPrepMins(ord.items);
+      const suggestedMinutes =
+        maxPreparingRemaining > 0
+          ? maxPreparingRemaining + COOLDOWN_MINS + ownPrep
+          : ownPrep + COOLDOWN_MINS;
+      return {
+        ...ord,
+        suggestedMinutes
+      };
+    });
+
+    return res.json(withEstimates);
   } catch (error) {
     return res.status(500).json({ message: 'Failed to load orders' });
   }
@@ -196,6 +245,11 @@ router.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: 'Invalid order id' });
+    }
+
+    const existing = await Order.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Order not found' });
     }
 
     const data = req.body ?? {};
@@ -218,11 +272,52 @@ router.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
       updates.orderStatus = data.orderStatus;
     }
 
+    if (data.estimatedMinutes !== undefined) {
+      const mins = Number(data.estimatedMinutes);
+      if (!Number.isFinite(mins) || mins < 1) {
+        return res.status(400).json({ message: 'Pickup time must be at least 1 minute' });
+      }
+      const now = new Date();
+      const deadline = new Date(now.getTime() + Math.round(mins) * 60000);
+      updates.estimatedMinutes = Math.round(mins);
+      updates.acceptedAt = now;
+      updates.pickupDeadline = deadline;
+      updates.pickupTime = `In ${Math.round(mins)} mins (${formatClockTime(deadline)})`;
+      if (updates.orderStatus === undefined) {
+        updates.orderStatus = 'preparing';
+      }
+    }
+
+    if (data.addMinutes !== undefined) {
+      const extra = Number(data.addMinutes);
+      if (!Number.isFinite(extra) || extra < 1) {
+        return res.status(400).json({ message: 'Added time must be at least 1 minute' });
+      }
+      const roundedExtra = Math.round(extra);
+      const currentDeadlineMs = existing.pickupDeadline
+        ? new Date(existing.pickupDeadline).getTime()
+        : Date.now();
+      const baseMs = Math.max(Date.now(), currentDeadlineMs);
+      const newDeadline = new Date(baseMs + roundedExtra * 60000);
+
+      updates.pickupDeadline = newDeadline;
+      updates.estimatedMinutes = (existing.estimatedMinutes || 0) + roundedExtra;
+      updates.pickupTime = `Updated: ${formatClockTime(newDeadline)} (+${roundedExtra} mins)`;
+    }
+
+    if (typeof data.delayReason === 'string') {
+      updates.delayReason = data.delayReason.trim();
+    }
+
+    if (typeof data.rejectionReason === 'string') {
+      updates.rejectionReason = data.rejectionReason.trim();
+    }
+
     if (updates.paymentStatus === 'rejected' && updates.orderStatus === undefined) {
       updates.orderStatus = 'cancelled';
     }
 
-    if (typeof data.pickupTime === 'string') {
+    if (typeof data.pickupTime === 'string' && updates.pickupTime === undefined) {
       updates.pickupTime = data.pickupTime.trim();
     }
 
@@ -230,12 +325,11 @@ router.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
       updates.notes = data.notes.trim();
     }
 
-    const existing = await Order.findById(req.params.id);
-    if (!existing) {
-      return res.status(404).json({ message: 'Order not found' });
-    }
-
-    if (existing.orderStatus === 'cancelled' && updates.orderStatus && updates.orderStatus !== 'cancelled') {
+    if (
+      existing.orderStatus === 'cancelled' &&
+      updates.orderStatus &&
+      updates.orderStatus !== 'cancelled'
+    ) {
       return res.status(400).json({ message: 'Cancelled orders cannot be reopened' });
     }
 
@@ -259,11 +353,10 @@ router.patch('/admin/orders/:id', requireAdmin, async (req, res) => {
       return res.json(cancelled);
     }
 
-    const updated = await Order.findByIdAndUpdate(
-      req.params.id,
-      updates,
-      { new: true, runValidators: true }
-    );
+    const updated = await Order.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true
+    });
 
     return res.json(updated);
   } catch (error) {

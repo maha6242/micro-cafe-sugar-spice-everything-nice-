@@ -1,14 +1,60 @@
 const express = require('express');
-const mongoose = require('mongoose');
 const Settings = require('../models/Settings');
 const Product = require('../models/Product');
 const Post = require('../models/Post');
+const Order = require('../models/Order');
 
 const router = express.Router();
 
+const COOLDOWN_MINS = 5;
+
+const calcOrderItemsPrepMins = (items = []) => {
+  let total = 0;
+  for (const item of items) {
+    const base = Number(item.prepTimeMins) > 0 ? Number(item.prepTimeMins) : 10;
+    const qty = Number(item.qty) > 1 ? Number(item.qty) : 1;
+    total += base + (qty - 1) * 2;
+  }
+  return total;
+};
+
+const computeQueueWaitMins = async () => {
+  const activeOrders = await Order.find({
+    orderStatus: { $in: ['pending', 'preparing'] }
+  }).lean();
+
+  const now = Date.now();
+  let maxPreparingRemaining = 0;
+  let pendingMins = 0;
+
+  for (const ord of activeOrders) {
+    if (ord.orderStatus === 'preparing' && ord.pickupDeadline) {
+      const rem = Math.ceil((new Date(ord.pickupDeadline).getTime() - now) / 60000);
+      if (rem > maxPreparingRemaining) maxPreparingRemaining = rem;
+    } else if (ord.orderStatus === 'pending') {
+      pendingMins += calcOrderItemsPrepMins(ord.items) + COOLDOWN_MINS;
+    }
+  }
+
+  let queueWaitMins = pendingMins;
+  if (maxPreparingRemaining > 0) {
+    queueWaitMins += maxPreparingRemaining + COOLDOWN_MINS;
+  }
+
+  return {
+    queueWaitMins,
+    activeOrderCount: activeOrders.length,
+    cooldownMins: COOLDOWN_MINS
+  };
+};
+
 router.get('/settings', async (req, res) => {
   try {
-    const settings = await Settings.findOne().lean();
+    const [settings, queue] = await Promise.all([
+      Settings.findOne().lean(),
+      computeQueueWaitMins()
+    ]);
+
     if (!settings) {
       return res.json({
         isOpen: false,
@@ -18,74 +64,53 @@ router.get('/settings', async (req, res) => {
         accountTitle: '',
         accountNumber: '',
         whatsappNumber: '',
-        whatsappChannelUrl: ''
+        whatsappChannelUrl: '',
+        ...queue
       });
     }
+
     return res.json({
       isOpen: settings.isOpen,
-      statusNote: settings.statusNote,
-      nextOpenAt: settings.nextOpenAt,
-      bankName: settings.bankName,
-      accountTitle: settings.accountTitle,
-      accountNumber: settings.accountNumber,
-      whatsappNumber: settings.whatsappNumber,
-      whatsappChannelUrl: settings.whatsappChannelUrl
+      statusNote: settings.statusNote || '',
+      nextOpenAt: settings.nextOpenAt || '',
+      bankName: settings.bankName || '',
+      accountTitle: settings.accountTitle || '',
+      accountNumber: settings.accountNumber || '',
+      whatsappNumber: settings.whatsappNumber || '',
+      whatsappChannelUrl: settings.whatsappChannelUrl || '',
+      ...queue
     });
   } catch (error) {
-    return res.status(500).json({ message: 'Failed to load cafe status' });
+    return res.status(500).json({ message: 'Failed to load settings' });
   }
 });
 
 router.get('/menu', async (req, res) => {
   try {
-    const filter = { isActive: true };
-    if (req.query.inStock === 'true') {
-      filter.availableStock = { $gt: 0 };
-    }
-    const products = await Product.find(filter)
-      .select('-recipe -packagingPerPiece -defaultBatchYield -wastePct')
-      .sort({ category: 1, name: 1 });
-    return res.json(products);
+    const products = await Product.find({ isActive: true })
+      .select('name category description sellingPrice availableStock imageUrl allergens prepTimeMins')
+      .sort({ category: 1, name: 1 })
+      .lean();
+
+    const formatted = products.map((p) => ({
+      ...p,
+      prepTimeMins: Number(p.prepTimeMins) > 0 ? Number(p.prepTimeMins) : 10
+    }));
+
+    return res.json(formatted);
   } catch (error) {
     return res.status(500).json({ message: 'Failed to load menu' });
   }
 });
 
-router.get('/menu/:id', async (req, res) => {
-  try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ message: 'Invalid product id' });
-    }
-    const product = await Product.findOne({ _id: req.params.id, isActive: true })
-      .select('-recipe -packagingPerPiece -defaultBatchYield -wastePct');
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    return res.json(product);
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to load product' });
-  }
-});
-
 router.get('/posts', async (req, res) => {
   try {
-    const posts = await Post.find().sort({ publishedAt: -1 });
+    const posts = await Post.find({ isPublished: { $ne: false } })
+      .sort({ createdAt: -1 })
+      .lean();
     return res.json(posts);
   } catch (error) {
-    return res.status(500).json({ message: 'Failed to load blog posts' });
-  }
-});
-
-router.get('/posts/:slug', async (req, res) => {
-  try {
-    const slug = String(req.params.slug).toLowerCase().trim();
-    const post = await Post.findOne({ slug });
-    if (!post) {
-      return res.status(404).json({ message: 'Post not found' });
-    }
-    return res.json(post);
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to load blog post' });
+    return res.status(500).json({ message: 'Failed to load posts' });
   }
 });
 

@@ -30,11 +30,8 @@ const productSchema = new mongoose.Schema(
     },
     description: {
       type: String,
-      default: ''
-    },
-    imageUrl: {
-      type: String,
-      default: ''
+      default: '',
+      trim: true
     },
     sellingPrice: {
       type: Number,
@@ -48,7 +45,7 @@ const productSchema = new mongoose.Schema(
     },
     defaultBatchYield: {
       type: Number,
-      required: true,
+      default: 1,
       min: 1
     },
     wastePct: {
@@ -57,10 +54,19 @@ const productSchema = new mongoose.Schema(
       min: 0,
       max: 99
     },
+    prepTimeMins: {
+      type: Number,
+      default: 10,
+      min: 1
+    },
     availableStock: {
       type: Number,
       default: 0,
       min: 0
+    },
+    imageUrl: {
+      type: String,
+      default: ''
     },
     allergens: {
       type: [String],

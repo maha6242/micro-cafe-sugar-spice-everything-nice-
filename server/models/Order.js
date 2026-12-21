@@ -16,6 +16,10 @@ const orderItemSchema = new mongoose.Schema(
       required: true,
       min: 1
     },
+    prepTimeMins: {
+      type: Number,
+      default: 10
+    },
     unitPriceSnapshot: {
       type: Number,
       required: true,
@@ -35,7 +39,9 @@ const orderSchema = new mongoose.Schema(
     orderCode: {
       type: String,
       required: true,
-      unique: true
+      unique: true,
+      uppercase: true,
+      trim: true
     },
     customerName: {
       type: String,
@@ -53,15 +59,41 @@ const orderSchema = new mongoose.Schema(
     },
     notes: {
       type: String,
-      default: ''
+      default: '',
+      trim: true
     },
     preferredWindow: {
       type: String,
-      default: ''
+      default: '',
+      trim: true
     },
     pickupTime: {
       type: String,
-      default: ''
+      default: '',
+      trim: true
+    },
+    estimatedMinutes: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    acceptedAt: {
+      type: Date,
+      default: null
+    },
+    pickupDeadline: {
+      type: Date,
+      default: null
+    },
+    delayReason: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    rejectionReason: {
+      type: String,
+      default: '',
+      trim: true
     },
     paymentMethod: {
       type: String,
